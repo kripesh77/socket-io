@@ -31,10 +31,27 @@ io.on("connection", (socket) => {
     });
   });
 
-  socket.on("joinRoom", ({ room, message }) => {
+  socket.on("joinRoom", (room) => {
     socket.join(room);
     console.log(`User ${socket.id}, joined the room ${room} `);
-    io.to(room).emit("message", message);
+    io.to(room).emit("messageFromRoom", {
+      joinMessage: `${socket.id} joined the room`,
+    });
+  });
+
+  socket.on("messageToRoom", ({ message, room }) => {
+    io.to(room).emit("messageFromRoom", {
+      messageFrom: socket.id,
+      message,
+    });
+  });
+
+  socket.on("leaveRoom", (room) => {
+    socket.leave(room);
+    io.to(room).emit("messageFromRoom", {
+      joinMessage: `${socket.id} left the room`,
+    });
+    console.log(`${socket.id} left the room ${room}`);
   });
 
   socket.on("disconnect", () => {

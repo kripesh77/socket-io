@@ -1,14 +1,25 @@
-import { Button, Container, TextField, Typography } from "@mui/material";
+import {
+  Button,
+  Container,
+  ListItem,
+  Stack,
+  TextField,
+  Typography,
+} from "@mui/material";
 import { useMemo } from "react";
 import { useState } from "react";
 import { useEffect } from "react";
 import { io } from "socket.io-client";
+import toast from "react-hot-toast";
 import "./App.css";
 
 function App() {
   const socket = useMemo(() => io("http://localhost:3000"), []);
 
   const [message, setMessage] = useState("");
+  const [roomText, setRoomText] = useState("");
+  const [room, setRoom] = useState("");
+  const [chat, setChat] = useState([]);
 
   useEffect(function () {
     socket.on("connect", () => {
@@ -28,75 +39,100 @@ function App() {
       setMessage([...message, m.data]);
     });
 
+    socket.on("messageFromRoom", (m) => {
+      if (m && m.joinMessage) {
+        toast(m.joinMessage);
+        return;
+      } else {
+        setChat((c) => [...c, { from: m.messageFrom, msg: m.message }]);
+      }
+    });
+
     return () => {
       socket.disconnect();
     };
   }, []);
 
-  function handleSubmit(e) {
+  function handleSubmitMessage(e) {
     e.preventDefault();
     if (!message) return;
 
-    socket.emit("message", message);
+    if (room) {
+      socket.emit("messageToRoom", { message, room });
+    } else {
+      socket.emit("message", message);
+    }
     setMessage("");
   }
 
   function handleJoinRoom(e) {
     e.preventDefault();
-    if (!room) return;
-    socket.emit("joinRoom", { room, message });
-    setMessage("");
+    if (!roomText) return;
+    socket.emit("joinRoom", roomText);
+    setRoom(roomText);
+    setRoomText("");
   }
 
-  function handleLeaveRoom() {}
+  function handleLeaveRoom() {
+    socket.emit("leaveRoom", room);
+    setRoom("");
+    setChat([]);
+    setRoomText("");
+  }
 
   return (
-    <Container
-      maxWidth="sm"
-      style={{
-        height: "100vh",
-        display: "flex",
-        flexDirection: "column",
-        alignItems: "center",
-        justifyContent: "center",
-        gap: "15px",
-      }}
-    >
+    <Container maxWidth="sm" className="container">
       {room && (
         <Typography variant="h5" component="div" gutterBottom>
           {room}
         </Typography>
       )}
       {room ? (
-        <Button onClick={handleLeaveRoom}>Clear Room</Button>
+        <Button onClick={handleLeaveRoom}>Leave Room</Button>
       ) : (
         <form onSubmit={handleJoinRoom}>
           <TextField
-            color="success"
             id="outlined-basic"
             label="Room"
             variant="outlined"
-            value={message}
-            onChange={(e) => setRoom(e.target.value)}
+            value={roomText}
+            onChange={(e) => setRoomText(e.target.value)}
           />
           <Button type="submit" variant="contained" color="primary">
             Join Room
           </Button>
         </form>
       )}
-      <form onSubmit={handleSubmit}>
-        <TextField
-          color="success"
-          id="outlined-basic"
-          label="Message"
-          variant="outlined"
-          value={message}
-          onChange={(e) => setMessage(e.target.value)}
-        />
-        <Button type="submit" variant="contained" color="primary">
-          Send Message to room {room}
-        </Button>
-      </form>
+      {room && (
+        <form onSubmit={handleSubmitMessage} className="messageForm">
+          <TextField
+            id="outlined"
+            label="Message"
+            variant="outlined"
+            value={message}
+            onChange={(e) => setMessage(e.target.value)}
+          />
+          <Button type="submit" variant="contained" color="primary">
+            Send Message
+          </Button>
+        </form>
+      )}
+      <Stack spacing={2} className="stack">
+        {chat.length > 0 ? (
+          <ul className="stackWrapper">
+            {chat.map((c, i) => {
+              return (
+                <ListItem
+                  key={`${c.from}${c.msg}${i}`}
+                  className={`listItem ${c.from === socket.id ? "sender" : ""}`}
+                >
+                  <div>{c.msg}</div>
+                </ListItem>
+              );
+            })}
+          </ul>
+        ) : null}
+      </Stack>
     </Container>
   );
 }
